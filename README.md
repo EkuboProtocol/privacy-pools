@@ -1,5 +1,35 @@
 # Privacy Pools
 
+> [!CAUTION]
+> **This repository is archived and must not be used.** The code contains known critical vulnerabilities, each of which lets an attacker take every token in the pool. Ekubo never deployed it. It is no longer maintained and will not be fixed. Do not deploy it, fork it for production use or deposit funds into any deployment of it.
+
+## Known vulnerabilities
+
+An [Antigen](https://antigen.sh) security scan in October 2026 confirmed three critical findings in this repository. Each one drains the pool on its own.
+
+| Finding | What it is | Reported in | State at archive |
+| --- | --- | --- | --- |
+| Forged deposit receipt | `refundCommitmentHash` was a public input of the withdrawal circuit that no constraint checked. The pool inserts it into the deposit tree, so a withdrawer could add a commitment to any amount and then withdraw it. Antigen deposited 1 token and withdrew 1,000,001. | [#12](https://github.com/EkuboProtocol/privacy-pools/issues/12) | Circuit fixed in [#10](https://github.com/EkuboProtocol/privacy-pools/pull/10); the committed verifier was not regenerated |
+| Field wraparound in the refund bound | `LessThan(252)` compared `refund`, `fee` and `commitmentAmount` without range checks. A refund of `p - k` passed the comparison and turned a 1-token deposit into a withdrawal of any amount. | [#7](https://github.com/EkuboProtocol/privacy-pools/issues/7), [#12](https://github.com/EkuboProtocol/privacy-pools/issues/12) | Circuit fixed in [#10](https://github.com/EkuboProtocol/privacy-pools/pull/10); the committed verifier was not regenerated |
+| `PoolAccount` executes calls for anyone | `PoolAccount` in `pool/src/account/pool_account.cairo` embeds the SRC9 `execute_from_outside_v2` entry point, and its `is_valid_signature` returns `VALIDATED` for every input. Anyone can make the account run arbitrary calls, including a transfer of its whole token balance, with no proof and no signature. | Not filed as an issue | **Not fixed** |
+
+The field wraparound was first reported in April 2025 by [@Koukyosyumei](https://github.com/Koukyosyumei) using zkFuzz ([#7](https://github.com/EkuboProtocol/privacy-pools/issues/7)).
+
+The two circuit fixes do not make the repository safe. `groth16_verifier_constants.cairo` was generated in February 2025 from the circuit as it was before [#10](https://github.com/EkuboProtocol/privacy-pools/pull/10), so the Cairo verifier in this repository still accepts proofs for the vulnerable circuit.
+
+Other problems that were never addressed:
+
+- **BN254.** Withdrawals release funds on a Groth16 proof over the BN254 curve. On 6 December 2026 Justin Drake of the Ethereum Foundation [warned](https://x.com/drakefjustin/status/2129579814008893844) that BN254 should be considered insecure and that proofs over it may be forgeable.
+- **Trusted setup.** The setup steps below run a ceremony with a single contributor. Whoever runs it can forge proofs.
+- **Association set.** `associated_set_root` is emitted in the `Withdrawal` event and never checked on-chain, so the pool does not enforce membership in any association set.
+- **No emergency stop.** The pool cannot be paused or upgraded, so a drain in progress cannot be halted.
+
+This list is not complete: the scan above reviewed this repository only lightly.
+
+The original README follows for reference only.
+
+---
+
 This repository implements a privacy pool based on the [Privacy Pools Paper](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4563364). The project leverages Circom circuits, Starknet, and Groth16 for zero-knowledge proof-based transactions, offering private and anonymous financial operations.
 
 ---
